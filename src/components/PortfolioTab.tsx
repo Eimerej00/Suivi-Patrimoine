@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { WealthData, StockLine, SimpleAssetLine, RealEstateLine } from '../types';
 import { useTheme } from '../context/ThemeContext';
+import { STOCK_CATALOG_BY_ISIN, fetchLiveQuote, parseIdentifier } from '../utils/quotes';
+import { calculateTotals } from '../utils/calculations';
 import {
   TrendingUp,
   Plus,
@@ -10,8 +12,6 @@ import {
   Building2,
   Briefcase,
   ShieldCheck,
-  Search,
-  ExternalLink,
   Pencil,
   History
 } from 'lucide-react';
@@ -25,49 +25,6 @@ interface PortfolioTabProps {
   isRefreshing: boolean;
 }
 
-const STOCK_CATALOG_BY_ISIN: Record<string, { name: string; defaultPrice: number; type: 'pea' | 'cto' }> = {
-  // ETFs PEA
-  'FR001400U5Q4': { name: 'Amundi PEA Monde (MSCI World) UCITS ETF (DCAM)', defaultPrice: 6.396, type: 'pea' },
-  'IE000BI8OT95': { name: 'Amundi Core MSCI World UCITS ETF (MWRD)', defaultPrice: 165.46, type: 'pea' },
-  'LU1681043599': { name: 'Amundi MSCI World Swap UCITS ETF (CW8)', defaultPrice: 715.80, type: 'pea' },
-  'FR0010315775': { name: 'BNP Paribas Easy S&P 500 UCITS ETF (ESE)', defaultPrice: 35.31, type: 'pea' },
-  'FR0011869353': { name: 'BNP Paribas Easy S&P 500 UCITS ETF (ESE)', defaultPrice: 35.31, type: 'pea' },
-  'FR0007050076': { name: 'Amundi ETF CAC 40 UCITS ETF Dist', defaultPrice: 78.96, type: 'pea' },
-  'FR0013412020': { name: 'Amundi PEA MSCI USA UCITS ETF (PEA)', defaultPrice: 48.20, type: 'pea' },
-  'FR0013412285': { name: 'Amundi PEA MSCI Emerging Markets (PAEEM)', defaultPrice: 22.40, type: 'pea' },
-  'FR0013412269': { name: 'Amundi PEA Nasdaq-100 UCITS ETF (PUST)', defaultPrice: 62.50, type: 'pea' },
-  'FR0011871128': { name: 'BNP Paribas Easy PEA Stoxx Europe 600', defaultPrice: 18.20, type: 'pea' },
-
-  // Actions Françaises PEA / CTO
-  'FR0000120172': { name: 'LVMH Moët Hennessy', defaultPrice: 380.00, type: 'pea' },
-  'FR0000121014': { name: 'TotalEnergies', defaultPrice: 78.53, type: 'pea' },
-  'FR0000120321': { name: "L'Oréal", defaultPrice: 381.20, type: 'pea' },
-  'FR0000133308': { name: 'Air Liquide', defaultPrice: 169.68, type: 'pea' },
-  'FR0000120578': { name: 'Schneider Electric', defaultPrice: 266.40, type: 'pea' },
-  'FR0000131104': { name: 'Danone', defaultPrice: 58.70, type: 'pea' },
-  'FR0000120271': { name: 'Sanofi', defaultPrice: 71.52, type: 'pea' },
-  'FR0000120628': { name: 'AXA', defaultPrice: 41.52, type: 'pea' },
-  'FR0000125007': { name: 'Saint-Gobain', defaultPrice: 64.94, type: 'pea' },
-  'FR0000131906': { name: 'Renault', defaultPrice: 26.50, type: 'pea' },
-  'FR0000120644': { name: 'BNP Paribas', defaultPrice: 68.40, type: 'pea' },
-  'FR0000121972': { name: 'Hermès International', defaultPrice: 1980.00, type: 'pea' },
-  'FR0000120537': { name: 'Capgemini', defaultPrice: 165.20, type: 'pea' },
-  'FR0000120073': { name: 'Airbus', defaultPrice: 142.30, type: 'pea' },
-  'FR0000120222': { name: 'Safran', defaultPrice: 220.50, type: 'pea' },
-  'FR0000125486': { name: 'Vinci', defaultPrice: 112.50, type: 'pea' },
-  'FR0010251152': { name: 'EssilorLuxottica', defaultPrice: 215.00, type: 'pea' },
-  'NL0000226223': { name: 'Stellantis', defaultPrice: 12.50, type: 'pea' },
-
-  // Actions Internationales (CTO)
-  'US0378331005': { name: 'Apple Inc.', defaultPrice: 236.64, type: 'cto' },
-  'US5949181045': { name: 'Microsoft Corporation', defaultPrice: 435.07, type: 'cto' },
-  'US67066G1040': { name: 'NVIDIA Corporation', defaultPrice: 129.28, type: 'cto' },
-  'US02079K3059': { name: 'Alphabet Inc. (Google)', defaultPrice: 175.66, type: 'cto' },
-  'US0231351067': { name: 'Amazon.com, Inc.', defaultPrice: 185.43, type: 'cto' },
-  'US88160R1014': { name: 'Tesla, Inc.', defaultPrice: 220.70, type: 'cto' },
-  'US30303M1027': { name: 'Meta Platforms, Inc.', defaultPrice: 580.67, type: 'cto' }
-};
-
 export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   data,
   onDataChange,
@@ -76,6 +33,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
 }) => {
   const { theme } = useTheme();
   const isLight = theme === 'light';
+  const totals = calculateTotals(data);
 
   const [activeSubTab, setActiveSubTab] = useState<'pea_cto' | 'crypto' | 'epargne' | 'immobilier'>('pea_cto');
 
@@ -95,10 +53,16 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   const [newName, setNewName] = useState('');
   const [newQty, setNewQty] = useState<number>(10);
   const [newPurchasePrice, setNewPurchasePrice] = useState<number>(100);
+  const [newCurrentPrice, setNewCurrentPrice] = useState<number | null>(null);
 
   // Bitcoin form state
   const [btcAmount, setBtcAmount] = useState<number>(data.bitcoin.amount);
   const [btcPurchasePrice, setBtcPurchasePrice] = useState<number>(data.bitcoin.purchasePriceEur);
+
+  useEffect(() => {
+    setBtcAmount(data.bitcoin.amount);
+    setBtcPurchasePrice(data.bitcoin.purchasePriceEur);
+  }, [data.bitcoin.amount, data.bitcoin.purchasePriceEur]);
 
   // Simple asset form
   const [assetCategory, setAssetCategory] = useState<'pee' | 'livret' | 'assuranceVie'>('livret');
@@ -118,44 +82,47 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   };
 
   const formatUnitPrice = (val: number) => {
-    const decimals = val < 10 && val.toString().includes('.') && val.toString().split('.')[1]?.length > 2 ? 3 : 2;
-    return new Intl.NumberFormat('fr-FR', { 
-      style: 'currency', 
-      currency: 'EUR', 
+    const str = val.toString();
+    const decimalPart = str.includes('.') ? str.split('.')[1] : '';
+    const decimals = val < 20 && decimalPart.length > 2 ? Math.min(4, decimalPart.length) : 2;
+    return new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'EUR',
       minimumFractionDigits: decimals,
-      maximumFractionDigits: 3 
+      maximumFractionDigits: 4
     }).format(val);
   };
 
-  // Auto-fill stock name and default price based on ISIN
+  // Auto-fill stock name and live price based on ISIN or ticker (e.g. FR001400U5Q4 or XPAR CW8)
   const handleIsinChange = (value: string) => {
-    const cleanIsin = value.toUpperCase().trim();
-    setNewIsin(cleanIsin);
+    const rawValue = value.toUpperCase();
+    setNewIsin(rawValue);
+    setNewCurrentPrice(null);
 
-    // Look up in catalogue
-    const match = STOCK_CATALOG_BY_ISIN[cleanIsin];
+    const parsed = parseIdentifier(rawValue);
+    const catalogKey = parsed.isin || '';
+    const match = catalogKey ? STOCK_CATALOG_BY_ISIN[catalogKey] : undefined;
+
     if (match) {
       setNewName(match.name);
-      if (match.defaultPrice) {
-        setNewPurchasePrice(match.defaultPrice);
-      }
+      setNewPurchasePrice(match.defaultPrice);
+      setNewCurrentPrice(match.defaultPrice);
       if (match.type) {
         setStockType(match.type);
       }
-    } else if (cleanIsin.length >= 12) {
-      // If 12 characters and not in catalog, attempt server API lookup
-      fetch(`/api/quote?isin=${encodeURIComponent(cleanIsin)}`)
-        .then(r => {
-          if (!r.ok || !r.headers.get('content-type')?.includes('application/json')) return null;
-          return r.json();
-        })
-        .then(res => {
-          if (!res) return;
-          if (res?.name && res.name !== cleanIsin && res.name !== 'Titre') {
-            setNewName(res.name);
+    }
+
+    const trimmed = rawValue.trim();
+    if (trimmed.length >= 12 || parsed.tvTicker) {
+      fetchLiveQuote(trimmed)
+        .then((resolved) => {
+          if (!resolved) return;
+          if (resolved.name && !match) {
+            setNewName(resolved.name);
           }
-          if (typeof res?.price === 'number' && res.price > 0) {
-            setNewPurchasePrice(res.price);
+          if (resolved.priceEur > 0) {
+            setNewCurrentPrice(resolved.priceEur);
+            setNewPurchasePrice(resolved.priceEur);
           }
         })
         .catch(() => {});
@@ -163,20 +130,31 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   };
 
   // Add stock line
-  const handleAddStock = (e: React.FormEvent) => {
+  const handleAddStock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newIsin && !newName) return;
     const cleanIsin = newIsin.trim().toUpperCase();
-    const catalogMatch = STOCK_CATALOG_BY_ISIN[cleanIsin];
-    const initialCurrentPrice = catalogMatch?.defaultPrice || Number(newPurchasePrice) || 0;
+    const parsed = parseIdentifier(cleanIsin, newName);
+    const catalogMatch = parsed.isin ? STOCK_CATALOG_BY_ISIN[parsed.isin] : undefined;
+
+    let livePrice = newCurrentPrice;
+    if (!livePrice || livePrice <= 0) {
+      const resolved = await fetchLiveQuote(cleanIsin, newName);
+      if (resolved && resolved.priceEur > 0) {
+        livePrice = resolved.priceEur;
+      }
+    }
+
+    const initialCurrentPrice = livePrice || catalogMatch?.defaultPrice || Number(newPurchasePrice) || 0;
 
     const item: StockLine = {
       id: `stock-${Date.now()}`,
-      isin: cleanIsin || 'FR0000000000',
+      isin: parsed.isin || cleanIsin || 'FR0000000000',
       name: newName.trim() || catalogMatch?.name || cleanIsin,
       quantity: Number(newQty) || 0,
       purchasePrice: Number(newPurchasePrice) || 0,
       currentPrice: initialCurrentPrice,
+      lastUpdated: Date.now(),
       transactions: [
         {
           id: `tx-${Date.now()}`,
@@ -197,6 +175,7 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
     onDataChange(updated);
     setNewIsin('');
     setNewName('');
+    setNewCurrentPrice(null);
   };
 
   const handleSaveStock = (type: 'pea' | 'cto', updatedStock: StockLine) => {
@@ -416,6 +395,47 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
             </button>
           </div>
 
+          {/* PEA + CTO Live Totals Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className={`rounded-2xl p-4 border ${cardBgClass}`}>
+              <div className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Total PEA (Euronext)</div>
+              <div className={`text-xl font-extrabold font-mono mt-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {formatCurrency(totals.peaGross)}
+              </div>
+              <div className={`text-xs font-mono mt-1 ${
+                totals.peaGross - totals.peaInvested >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+              }`}>
+                {totals.peaGross - totals.peaInvested >= 0 ? '+' : ''}
+                {formatCurrency(totals.peaGross - totals.peaInvested)}
+                {totals.peaInvested > 0 ? ` (${(((totals.peaGross - totals.peaInvested) / totals.peaInvested) * 100).toFixed(2)}%)` : ''}
+              </div>
+            </div>
+
+            <div className={`rounded-2xl p-4 border ${cardBgClass}`}>
+              <div className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Total CTO</div>
+              <div className={`text-xl font-extrabold font-mono mt-1 ${isLight ? 'text-slate-900' : 'text-white'}`}>
+                {formatCurrency(totals.ctoGross)}
+              </div>
+              <div className={`text-xs font-mono mt-1 ${
+                totals.ctoGross - totals.ctoInvested >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+              }`}>
+                {totals.ctoGross - totals.ctoInvested >= 0 ? '+' : ''}
+                {formatCurrency(totals.ctoGross - totals.ctoInvested)}
+                {totals.ctoInvested > 0 ? ` (${(((totals.ctoGross - totals.ctoInvested) / totals.ctoInvested) * 100).toFixed(2)}%)` : ''}
+              </div>
+            </div>
+
+            <div className={`rounded-2xl p-4 border ${cardBgClass}`}>
+              <div className={`text-xs font-semibold ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Total Bourse (PEA + CTO)</div>
+              <div className="text-xl font-extrabold font-mono mt-1 text-blue-600 dark:text-blue-400">
+                {formatCurrency(totals.peaGross + totals.ctoGross)}
+              </div>
+              <div className={`text-xs font-mono mt-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                Investi : {formatCurrency(totals.peaInvested + totals.ctoInvested)}
+              </div>
+            </div>
+          </div>
+
           {/* Add Stock Form */}
           <div className={`rounded-3xl p-6 border transition-all ${cardBgClass}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-4">
@@ -614,6 +634,27 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                     </tr>
                   )}
                 </tbody>
+                {data.peaLines.length > 0 && (
+                  <tfoot>
+                    <tr className={`border-t-2 font-bold text-sm ${
+                      isLight ? 'border-slate-200 bg-slate-50/70 text-slate-900' : 'border-slate-700 bg-slate-800/40 text-white'
+                    }`}>
+                      <td className="py-3.5 px-3" colSpan={3}>Total PEA ({data.peaLines.length} {data.peaLines.length === 1 ? 'ligne' : 'lignes'})</td>
+                      <td className={`py-3.5 px-3 text-right font-mono text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                        Investi : {formatCurrency(totals.peaInvested)}
+                      </td>
+                      <td className="py-3.5 px-3 text-right font-mono">{formatCurrency(totals.peaGross)}</td>
+                      <td className={`py-3.5 px-3 text-right font-mono ${
+                        totals.peaGross - totals.peaInvested >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                      }`}>
+                        {totals.peaGross - totals.peaInvested >= 0 ? '+' : ''}
+                        {formatCurrency(totals.peaGross - totals.peaInvested)} (
+                        {totals.peaInvested > 0 ? (((totals.peaGross - totals.peaInvested) / totals.peaInvested) * 100).toFixed(1) : '0.0'}%)
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>
@@ -730,6 +771,27 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
                     </tr>
                   )}
                 </tbody>
+                {data.ctoLines.length > 0 && (
+                  <tfoot>
+                    <tr className={`border-t-2 font-bold text-sm ${
+                      isLight ? 'border-slate-200 bg-slate-50/70 text-slate-900' : 'border-slate-700 bg-slate-800/40 text-white'
+                    }`}>
+                      <td className="py-3.5 px-3" colSpan={3}>Total CTO ({data.ctoLines.length} {data.ctoLines.length === 1 ? 'ligne' : 'lignes'})</td>
+                      <td className={`py-3.5 px-3 text-right font-mono text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                        Investi : {formatCurrency(totals.ctoInvested)}
+                      </td>
+                      <td className="py-3.5 px-3 text-right font-mono">{formatCurrency(totals.ctoGross)}</td>
+                      <td className={`py-3.5 px-3 text-right font-mono ${
+                        totals.ctoGross - totals.ctoInvested >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                      }`}>
+                        {totals.ctoGross - totals.ctoInvested >= 0 ? '+' : ''}
+                        {formatCurrency(totals.ctoGross - totals.ctoInvested)} (
+                        {totals.ctoInvested > 0 ? (((totals.ctoGross - totals.ctoInvested) / totals.ctoInvested) * 100).toFixed(1) : '0.0'}%)
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>

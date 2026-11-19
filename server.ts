@@ -39,58 +39,111 @@ async function startServer() {
     }
   });
 
-  const POPULAR_ISINS: Record<string, { ticker: string, name: string, defaultPrice: number }> = {
-    // ETFs PEA & Monde
-    'FR001400U5Q4': { ticker: 'DCAM.PA', name: 'Amundi PEA Monde (MSCI World) UCITS ETF (DCAM)', defaultPrice: 6.396 },
-    'IE000BI8OT95': { ticker: 'MWRD.PA', name: 'Amundi Core MSCI World UCITS ETF', defaultPrice: 165.46 },
-    'LU1681043599': { ticker: 'CW8.PA', name: 'Amundi MSCI World Swap UCITS ETF', defaultPrice: 715.80 },
-    'FR0007050076': { ticker: 'CAC.PA', name: 'Amundi CAC 40 UCITS ETF Dist', defaultPrice: 78.96 },
-    'FR0010315775': { ticker: 'ESE.PA', name: 'BNP Paribas Easy S&P 500 UCITS ETF', defaultPrice: 35.31 },
-    'FR0011869353': { ticker: 'ESE.PA', name: 'BNP Paribas Easy S&P 500 UCITS ETF', defaultPrice: 35.31 },
-    'FR0013412020': { ticker: 'PEA.PA', name: 'Amundi PEA MSCI USA UCITS ETF', defaultPrice: 48.20 },
+  const POPULAR_ISINS: Record<string, { ticker: string; name: string; defaultPrice: number }> = {
+    // ETFs PEA & Monde (Euronext Paris - XPAR)
+    'FR001400U5Q4': { ticker: 'DCAM.PA', name: 'Amundi PEA Monde (MSCI World) UCITS ETF (DCAM)', defaultPrice: 6.148 },
+    'IE000BI8OT95': { ticker: 'MWRD.PA', name: 'Amundi Core MSCI World UCITS ETF (MWRD)', defaultPrice: 159.26 },
+    'LU1681043599': { ticker: 'CW8.PA', name: 'Amundi MSCI World Swap UCITS ETF (CW8)', defaultPrice: 688.72 },
+    'FR0011550185': { ticker: 'ESE.PA', name: 'BNP Paribas Easy S&P 500 UCITS ETF (ESE)', defaultPrice: 33.76 },
+    'FR0007052782': { ticker: 'CAC.PA', name: 'Amundi CAC 40 UCITS ETF Dist (CAC)', defaultPrice: 81.98 },
+    'FR0011871128': { ticker: 'PSP5.PA', name: 'Amundi PEA S&P 500 UCITS ETF (PSP5)', defaultPrice: 58.58 },
+    'FR0013412285': { ticker: 'PE500.PA', name: 'Amundi PEA S&P 500 Screened UCITS ETF (PE500)', defaultPrice: 53.46 },
+    'FR0013412269': { ticker: 'PANX.PA', name: 'Amundi PEA Nasdaq-100 UCITS ETF (PANX)', defaultPrice: 76.74 },
+    'FR0013412020': { ticker: 'PAEEM.PA', name: 'Amundi PEA Emergent MSCI Emerging UCITS ETF (PAEEM)', defaultPrice: 32.63 },
 
-    // Actions Françaises (PEA / CTO)
-    'FR0000120172': { ticker: 'MC.PA', name: 'LVMH Moët Hennessy', defaultPrice: 380.00 },
-    'FR0000121014': { ticker: 'TTE.PA', name: 'TotalEnergies', defaultPrice: 78.53 },
-    'FR0000120321': { ticker: 'OR.PA', name: "L'Oréal", defaultPrice: 381.20 },
-    'FR0000133308': { ticker: 'AI.PA', name: 'Air Liquide', defaultPrice: 169.68 },
-    'FR0000120578': { ticker: 'SU.PA', name: 'Schneider Electric', defaultPrice: 266.40 },
-    'FR0000131104': { ticker: 'BN.PA', name: 'Danone', defaultPrice: 58.70 },
-    'FR0000120271': { ticker: 'SAN.PA', name: 'Sanofi', defaultPrice: 71.52 },
-    'FR0000120628': { ticker: 'CS.PA', name: 'AXA', defaultPrice: 41.52 },
-    'FR0000125007': { ticker: 'SGO.PA', name: 'Saint-Gobain', defaultPrice: 64.94 },
-    'FR0000131906': { ticker: 'RNO.PA', name: 'Renault', defaultPrice: 26.50 },
-    'FR0000120644': { ticker: 'BNP.PA', name: 'BNP Paribas', defaultPrice: 68.40 },
-    'FR0000121972': { ticker: 'RMS.PA', name: 'Hermès International', defaultPrice: 1980.00 },
-    'FR0000120537': { ticker: 'CAP.PA', name: 'Capgemini', defaultPrice: 165.20 },
-    'FR0000120073': { ticker: 'AIR.PA', name: 'Airbus', defaultPrice: 142.30 },
-    'FR0000120222': { ticker: 'SAF.PA', name: 'Safran', defaultPrice: 220.50 },
-    'FR0000125486': { ticker: 'DG.PA', name: 'Vinci', defaultPrice: 112.50 },
-    'FR0010251152': { ticker: 'EL.PA', name: 'EssilorLuxottica', defaultPrice: 215.00 },
+    // Actions Françaises & Européennes (Euronext Paris - XPAR)
+    'FR0000121014': { ticker: 'MC.PA', name: 'LVMH Moët Hennessy Louis Vuitton', defaultPrice: 391.90 },
+    'FR0000120271': { ticker: 'TTE.PA', name: 'TotalEnergies SE', defaultPrice: 79.16 },
+    'FR0000120073': { ticker: 'AI.PA', name: 'Air Liquide SA', defaultPrice: 189.14 },
+    'FR0000120321': { ticker: 'OR.PA', name: "L'Oréal SA", defaultPrice: 436.55 },
+    'FR0000121972': { ticker: 'SU.PA', name: 'Schneider Electric SE', defaultPrice: 235.25 },
+    'FR0000120578': { ticker: 'SAN.PA', name: 'Sanofi SA', defaultPrice: 83.79 },
+    'FR0000120628': { ticker: 'CS.PA', name: 'AXA SA', defaultPrice: 45.39 },
+    'FR0000131104': { ticker: 'BNP.PA', name: 'BNP Paribas SA', defaultPrice: 92.05 },
+    'FR0000120644': { ticker: 'BN.PA', name: 'Danone SA', defaultPrice: 67.78 },
+    'FR0000125007': { ticker: 'SGO.PA', name: 'Saint-Gobain', defaultPrice: 72.98 },
+    'FR0000125486': { ticker: 'DG.PA', name: 'Vinci SA', defaultPrice: 112.10 },
+    'FR0000131906': { ticker: 'RNO.PA', name: 'Renault SA', defaultPrice: 27.16 },
+    'FR0000120172': { ticker: 'CA.PA', name: 'Carrefour SA', defaultPrice: 13.52 },
+    'FR0000133308': { ticker: 'ORA.PA', name: 'Orange SA', defaultPrice: 15.04 },
+    'NL0000235190': { ticker: 'AIR.PA', name: 'Airbus SE', defaultPrice: 198.14 },
+    'FR0000073272': { ticker: 'SAF.PA', name: 'Safran SA', defaultPrice: 301.10 },
+    'FR0000052292': { ticker: 'RMS.PA', name: 'Hermès International', defaultPrice: 1272.00 },
+    'FR0000125338': { ticker: 'CAP.PA', name: 'Capgemini SE', defaultPrice: 116.05 },
+    'FR0000121667': { ticker: 'EL.PA', name: 'EssilorLuxottica', defaultPrice: 176.80 },
+    'NL0000226223': { ticker: 'STMPA.PA', name: 'STMicroelectronics NV', defaultPrice: 41.17 },
 
     // Actions US (CTO)
-    'US0378331005': { ticker: 'AAPL', name: 'Apple Inc.', defaultPrice: 236.64 },
-    'US5949181045': { ticker: 'MSFT', name: 'Microsoft Corporation', defaultPrice: 435.07 },
-    'US67066G1040': { ticker: 'NVDA', name: 'NVIDIA Corporation', defaultPrice: 129.28 },
-    'US02079K3059': { ticker: 'GOOGL', name: 'Alphabet Inc.', defaultPrice: 175.66 },
-    'US0231351067': { ticker: 'AMZN', name: 'Amazon.com, Inc.', defaultPrice: 185.43 },
-    'US88160R1014': { ticker: 'TSLA', name: 'Tesla, Inc.', defaultPrice: 220.70 },
-    'US30303M1027': { ticker: 'META', name: 'Meta Platforms, Inc.', defaultPrice: 580.67 }
+    'US0378331005': { ticker: 'AAPL', name: 'Apple Inc.', defaultPrice: 317.69 },
+    'US5949181045': { ticker: 'MSFT', name: 'Microsoft Corporation', defaultPrice: 453.33 },
+    'US67066G1040': { ticker: 'NVDA', name: 'NVIDIA Corporation', defaultPrice: 132.81 },
+    'US02079K3059': { ticker: 'GOOGL', name: 'Alphabet Inc.', defaultPrice: 248.05 },
+    'US0231351067': { ticker: 'AMZN', name: 'Amazon.com, Inc.', defaultPrice: 234.14 },
+    'US88160R1014': { ticker: 'TSLA', name: 'Tesla, Inc.', defaultPrice: 340.62 },
+    'US30303M1027': { ticker: 'META', name: 'Meta Platforms, Inc.', defaultPrice: 542.41 }
   };
 
-  // API: Get live quote for any stock ISIN or ticker
-  app.get('/api/quote', async (req, res) => {
-    const isin = (req.query.isin as string || '').toUpperCase().trim();
-    const info = POPULAR_ISINS[isin];
+  async function convertCurrencyToEur(amount: number, currency: string): Promise<number> {
+    const curr = (currency || 'EUR').trim();
+    if (curr === 'EUR') return amount;
+    try {
+      const fxRes = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR');
+      if (fxRes.ok) {
+        const fxData = await fxRes.json();
+        const rates = fxData?.rates || {};
+        if (curr === 'GBX' || curr === 'GBp') {
+          const gbp = rates['GBP'];
+          if (gbp > 0) return (amount / 100) / gbp;
+        }
+        const rate = rates[curr.toUpperCase()];
+        if (rate > 0) return amount / rate;
+      }
+    } catch {}
+    return amount;
+  }
 
-    const tickerToFetch = info ? info.ticker : (isin.includes('.') ? isin : null);
-    
+  // API: Get live quote in EUR for any stock ISIN or ticker (supports XPAR CW8, ISINs, etc.)
+  app.get('/api/quote', async (req, res) => {
+    const rawQuery = (req.query.isin as string || '').toUpperCase().trim().replace(/\s+/g, ' ');
+    const info = POPULAR_ISINS[rawQuery];
+
+    let tickerToFetch: string | null = info ? info.ticker : null;
+
+    // Parse XPAR CW8 / XPAR:CW8 / EPA:CW8 / CW8.PA / short ticker
     if (!tickerToFetch) {
-      const fallbackPrice = info?.defaultPrice || 100.0;
-      res.json({
-        isin,
-        name: info?.name || isin || 'Titre',
-        price: fallbackPrice,
+      const xparMatch = rawQuery.match(/^(?:XPAR|EPA|EURONEXT)[:\s]+([A-Z0-9.-]+)$/);
+      if (xparMatch) {
+        tickerToFetch = `${xparMatch[1].replace(/\.PA$/, '')}.PA`;
+      } else if (rawQuery.includes('.')) {
+        tickerToFetch = rawQuery;
+      } else if (/^[A-Z0-9]{2,6}$/.test(rawQuery)) {
+        tickerToFetch = `${rawQuery}.PA`;
+      }
+    }
+
+    // Dynamic Yahoo Finance search by ISIN if not resolved yet
+    if (!tickerToFetch && rawQuery.length >= 4) {
+      try {
+        const searchRes = await fetch(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(rawQuery)}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+        });
+        if (searchRes.ok) {
+          const searchData = await searchRes.json();
+          const quotes = searchData?.quotes || [];
+          const parMatch = quotes.find((q: any) => q.exchange === 'PAR' || String(q.symbol).endsWith('.PA'));
+          const chosen = parMatch || quotes[0];
+          if (chosen?.symbol) {
+            tickerToFetch = chosen.symbol;
+          }
+        }
+      } catch {}
+    }
+
+    if (!tickerToFetch) {
+      res.status(404).json({
+        isin: rawQuery,
+        name: info?.name || rawQuery || 'Titre',
+        price: info?.defaultPrice || null,
         timestamp: Date.now(),
         fallback: true
       });
@@ -98,18 +151,16 @@ async function startServer() {
     }
 
     try {
-      // Use range=5d&interval=1d to always get closing prices even on weekends or market holidays
-      const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${tickerToFetch}?range=5d&interval=1d`, {
+      const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tickerToFetch)}?range=5d&interval=1d`, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
       });
-      
+
       if (!response.ok) throw new Error(`Yahoo Finance responded with status ${response.status}`);
-      
+
       const data = await response.json();
       const result = data?.chart?.result?.[0];
       const meta = result?.meta;
-      
-      // Determine best real-time price
+
       let livePrice: number | null = null;
       if (typeof meta?.regularMarketPrice === 'number' && meta.regularMarketPrice > 0) {
         livePrice = meta.regularMarketPrice;
@@ -123,25 +174,31 @@ async function startServer() {
         }
       }
 
-      const finalPrice = livePrice 
-        ? Number(livePrice < 10 ? livePrice.toFixed(3) : livePrice.toFixed(2)) 
-        : (info?.defaultPrice || 100.0);
-      const stockName = meta?.shortName || info?.name || isin;
+      if (!livePrice || livePrice <= 0) {
+        throw new Error('No valid price in Yahoo response');
+      }
+
+      const currency = meta?.currency || 'EUR';
+      const eurPrice = await convertCurrencyToEur(livePrice, currency);
+      const finalPrice = Math.round(eurPrice * 10000) / 10000;
+      const stockName = meta?.shortName || meta?.longName || info?.name || rawQuery;
 
       res.json({
-        isin,
+        isin: rawQuery,
         ticker: tickerToFetch,
         name: stockName,
         price: finalPrice,
+        rawPrice: livePrice,
+        currency,
         timestamp: Date.now()
       });
     } catch (err: any) {
-      console.warn(`Quote fetch fallback for ${isin} (${tickerToFetch}):`, err.message);
+      console.warn(`Quote fetch fallback for ${rawQuery} (${tickerToFetch}):`, err.message);
       res.json({
-        isin,
+        isin: rawQuery,
         ticker: tickerToFetch,
-        name: info?.name || isin,
-        price: info?.defaultPrice || 100.0,
+        name: info?.name || rawQuery,
+        price: info?.defaultPrice || null,
         fallback: true,
         timestamp: Date.now()
       });

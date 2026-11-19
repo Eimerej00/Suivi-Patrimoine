@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { WealthData } from '../types';
 import { calculateTotals, computeProjectionData } from '../utils/calculations';
 import { useTheme } from '../context/ThemeContext';
@@ -44,6 +44,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
   const [returnRate, setReturnRate] = useState(data.projectionSettings.annualReturnRate);
   const [monthlyInv, setMonthlyInv] = useState(data.projectionSettings.monthlyInvestment);
 
+  useEffect(() => {
+    setYears(data.projectionSettings.years);
+    setReturnRate(data.projectionSettings.annualReturnRate);
+    setMonthlyInv(data.projectionSettings.monthlyInvestment);
+  }, [data.projectionSettings.years, data.projectionSettings.annualReturnRate, data.projectionSettings.monthlyInvestment]);
+
   const handleProjectionChange = (newYears: number, newRate: number, newMonthly: number) => {
     setYears(newYears);
     setReturnRate(newRate);
@@ -52,6 +58,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
   };
 
   const projectionChartData = computeProjectionData(totals.financialGross, monthlyInv, returnRate, years);
+  const allocationsTotal = totals.allocations.reduce((sum, item) => sum + item.value, 0);
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(val);
@@ -166,7 +173,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
             </div>
             <div className="space-y-2.5">
               {totals.allocations.map((item, idx) => {
-                const percentage = totals.grossWorth > 0 ? ((item.value / totals.grossWorth) * 100).toFixed(1) : '0';
+                const percentage = allocationsTotal > 0 ? ((item.value / allocationsTotal) * 100).toFixed(1) : '0';
                 return (
                   <div
                     key={idx}

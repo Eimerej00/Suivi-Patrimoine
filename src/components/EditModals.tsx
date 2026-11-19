@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { StockLine, SimpleAssetLine, RealEstateLine } from '../types';
 import { useTheme } from '../context/ThemeContext';
+import { fetchLiveQuote } from '../utils/quotes';
 import { X, Check, Pencil, RefreshCw } from 'lucide-react';
 
 /* -------------------------------------------------------------
@@ -30,15 +31,12 @@ export const EditStockModal: React.FC<EditStockModalProps> = ({
   const [isFetchingPrice, setIsFetchingPrice] = useState(false);
 
   const handleFetchCurrentPrice = async () => {
-    if (!isin) return;
+    if (!isin && !name) return;
     setIsFetchingPrice(true);
     try {
-      const res = await fetch(`/api/quote?isin=${encodeURIComponent(isin.trim().toUpperCase())}`);
-      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
-        const d = await res.json();
-        if (typeof d?.price === 'number' && d.price > 0) {
-          setCurrentPrice(d.price);
-        }
+      const resolved = await fetchLiveQuote(isin, name);
+      if (resolved && resolved.priceEur > 0) {
+        setCurrentPrice(resolved.priceEur);
       }
     } catch {} finally {
       setIsFetchingPrice(false);

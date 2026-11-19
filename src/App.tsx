@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   auth,
   db,
@@ -13,56 +13,42 @@ import {
   User,
   ALLOWED_EMAIL
 } from './lib/firebase';
-import { WealthData, DEFAULT_WEALTH_DATA } from './types';
+import { WealthData, DEFAULT_WEALTH_DATA, StockLine } from './types';
 import { LoginScreen } from './components/LoginScreen';
 import { Navbar } from './components/Navbar';
 import { OverviewTab } from './components/OverviewTab';
 import { PortfolioTab } from './components/PortfolioTab';
 import { SettingsTab } from './components/SettingsTab';
 import { useTheme } from './context/ThemeContext';
-import { Loader2, CheckCircle2 } from 'lucide-react';
+import { fetchLiveQuotesBatch, fetchLiveBitcoinEur } from './utils/quotes';
+import { Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 
-const STATIC_ISIN_PRICES: Record<string, number> = {
-  // ETFs PEA & Monde
-  'FR001400U5Q4': 6.396, // Amundi PEA Monde (MSCI World) UCITS ETF (DCAM)
-  'IE000BI8OT95': 165.46, // Amundi Core MSCI World (MWRD)
-  'LU1681043599': 715.80, // Amundi MSCI World (CW8)
-  'FR0007050076': 78.96,  // Amundi CAC 40
-  'FR0010315775': 35.31,  // BNP Paribas Easy S&P 500 (ESE)
-  'FR0011869353': 35.31,  // BNP Paribas Easy S&P 500 (ESE)
-  'FR0013412020': 48.20,  // Amundi PEA MSCI USA (PEA)
-  'FR0013412285': 22.40,  // Amundi PEA MSCI Emerging Markets (PAEEM)
-  'FR0013412269': 62.50,  // Amundi PEA Nasdaq-100 (PUST)
-  'FR0011871128': 18.20,  // BNP Paribas Easy PEA Stoxx Europe 600
+function sanitizeStockLines(lines: StockLine[] = []): StockLine[] {
+  return lines.map((line) => {
+    const cleanQty = Number(line.quantity) || 0;
+    const cleanPru = Number(line.purchasePrice) || 0;
+    let cleanPrice = Number(line.currentPrice) || 0;
+    let cleanName = line.name;
 
-  // Actions Françaises PEA / CTO
-  'FR0000120172': 380.00, // LVMH
-  'FR0000121014': 78.53,  // TotalEnergies
-  'FR0000120321': 381.20, // L'Oréal
-  'FR0000133308': 169.68, // Air Liquide
-  'FR0000120578': 266.40, // Schneider Electric
-  'FR0000131104': 58.70,  // Danone
-  'FR0000120271': 71.52,  // Sanofi
-  'FR0000120628': 41.52,  // AXA
-  'FR0000125007': 64.94,  // Saint-Gobain
-  'FR0000131906': 26.50,  // Renault
-  'FR0000120644': 68.40,  // BNP Paribas
-  'FR0000121972': 1980.00,// Hermès
-  'FR0000120537': 165.20, // Capgemini
-  'FR0000120073': 142.30, // Airbus
-  'FR0000120222': 220.50, // Safran
-  'FR0000125486': 112.50, // Vinci
-  'FR0010251152': 215.00, // EssilorLuxottica
+    // Fix legacy corrupted DCAM price (e.g. > 50 EUR from previous ETF confusion) or missing price
+    if (line.isin === 'FR001400U5Q4') {
+      if (cleanPrice <= 0 || cleanPrice >= 50) {
+        cleanPrice = 6.148;
+      }
+      if (!cleanName || cleanName === line.isin || cleanName === 'Titre') {
+        cleanName = 'Amundi PEA Monde (MSCI World) UCITS ETF (DCAM)';
+      }
+    }
 
-  // Actions Internationales CTO
-  'US0378331005': 236.64, // Apple
-  'US5949181045': 435.07, // Microsoft
-  'US67066G1040': 129.28, // NVIDIA
-  'US02079K3059': 175.66, // Alphabet
-  'US0231351067': 185.43, // Amazon
-  'US88160R1014': 220.70, // Tesla
-  'US30303M1027': 580.67  // Meta
-};
+    return {
+      ...line,
+      quantity: cleanQty,
+      purchasePrice: cleanPru,
+      currentPrice: cleanPrice,
+      name: cleanName
+    };
+  });
+}
 
 export default function App() {
   const { theme } = useTheme();
@@ -76,41 +62,30 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'portfolio' | 'settings'>('overview');
   const [wealthData, setWealthData] = useState<WealthData>(DEFAULT_WEALTH_DATA);
+  const wealthDataRef = useRef<WealthData>(DEFAULT_WEALTH_DATA);
+  const hasAutoRefreshedRef = useRef(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshToast, setRefreshToast] = useState<{ message: string; time: string } | null>(null);
+  const [refreshToast, setRefreshToast] = useState<{ message: string; time: string; warning?: boolean } | null>(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
-  // Load cached data from localStorage immediately on mount with auto-sanitization of outdated quotes
+  useEffect(() => {
+    wealthDataRef.current = wealthData;
+  }, [wealthData]);
+
+  // Load cached data from localStorage immediately on mount
   useEffect(() => {
     try {
       const cached = localStorage.getItem('patrimoine_wealth_data');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (parsed?.peaLines) {
-          // Auto-sanitize any legacy outdated quotes from previous versions (e.g. MWRD < 50 or LVMH > 600 or DCAM)
-          const sanitizedPea = parsed.peaLines.map((line: any) => {
-            if (line.isin === 'IE000BI8OT95' && line.currentPrice < 50) {
-              return { ...line, currentPrice: 165.46 };
-            }
-            if (line.isin === 'FR0000120172' && line.currentPrice > 600) {
-              return { ...line, currentPrice: 380.00 };
-            }
-            if (line.isin === 'FR001400U5Q4') {
-              const needsPriceFix = !line.currentPrice || Math.abs(line.currentPrice - 6.396) > 0.5 || line.currentPrice >= 50;
-              const nameClean = (!line.name || line.name === line.isin || line.name === 'Titre') 
-                ? 'Amundi PEA Monde (MSCI World) UCITS ETF (DCAM)' 
-                : line.name;
-              return { ...line, currentPrice: needsPriceFix ? 6.396 : line.currentPrice, name: nameClean };
-            }
-            return line;
-          });
-          const sanitizedCto = (parsed.ctoLines || []).map((line: any) => {
-            if (line.isin === 'FR0000121014' && line.currentPrice < 70) {
-              return { ...line, currentPrice: 78.53 };
-            }
-            return line;
-          });
-          setWealthData({ ...parsed, peaLines: sanitizedPea, ctoLines: sanitizedCto });
+          const cleanData: WealthData = {
+            ...parsed,
+            peaLines: sanitizeStockLines(parsed.peaLines),
+            ctoLines: sanitizeStockLines(parsed.ctoLines || [])
+          };
+          setWealthData(cleanData);
+          wealthDataRef.current = cleanData;
         }
       }
     } catch {}
@@ -192,37 +167,19 @@ export default function App() {
       if (docSnap.exists()) {
         const data = docSnap.data() as WealthData;
         if (data && data.peaLines) {
-          // Auto-sanitize legacy prices if necessary
-          const sanitizedPea = data.peaLines.map((line) => {
-            if (line.isin === 'IE000BI8OT95' && line.currentPrice < 50) {
-              return { ...line, currentPrice: 165.46 };
-            }
-            if (line.isin === 'FR0000120172' && line.currentPrice > 600) {
-              return { ...line, currentPrice: 380.00 };
-            }
-            if (line.isin === 'FR001400U5Q4') {
-              const needsPriceFix = !line.currentPrice || Math.abs(line.currentPrice - 6.396) > 0.5 || line.currentPrice >= 50;
-              const nameClean = (!line.name || line.name === line.isin || line.name === 'Titre') 
-                ? 'Amundi PEA Monde (MSCI World) UCITS ETF (DCAM)' 
-                : line.name;
-              return { ...line, currentPrice: needsPriceFix ? 6.396 : line.currentPrice, name: nameClean };
-            }
-            return line;
-          });
-          const sanitizedCto = (data.ctoLines || []).map((line) => {
-            if (line.isin === 'FR0000121014' && line.currentPrice < 70) {
-              return { ...line, currentPrice: 78.53 };
-            }
-            return line;
-          });
-          const cleanData = { ...data, peaLines: sanitizedPea, ctoLines: sanitizedCto };
+          const cleanData: WealthData = {
+            ...data,
+            peaLines: sanitizeStockLines(data.peaLines),
+            ctoLines: sanitizeStockLines(data.ctoLines || [])
+          };
           setWealthData(cleanData);
+          wealthDataRef.current = cleanData;
           try {
             localStorage.setItem('patrimoine_wealth_data', JSON.stringify(cleanData));
           } catch {}
         }
       } else {
-        await setDoc(docRef, wealthData);
+        await setDoc(docRef, wealthDataRef.current);
       }
 
       // Real-time Firestore listener
@@ -231,6 +188,7 @@ export default function App() {
           const data = snap.data() as WealthData;
           if (data && data.peaLines) {
             setWealthData(data);
+            wealthDataRef.current = data;
             try {
               localStorage.setItem('patrimoine_wealth_data', JSON.stringify(data));
             } catch {}
@@ -245,6 +203,7 @@ export default function App() {
   // Save wealth data to Firestore & localStorage
   const handleDataChange = async (newData: WealthData) => {
     setWealthData(newData);
+    wealthDataRef.current = newData;
     try {
       localStorage.setItem('patrimoine_wealth_data', JSON.stringify(newData));
     } catch {}
@@ -298,103 +257,86 @@ export default function App() {
     setIsGuestMode(false);
   };
 
-  // Refresh live prices (Euronext ISINs, PEA, CTO & Bitcoin)
-  const handleRefreshPrices = async () => {
+  // Refresh live prices (Euronext Paris XPAR, ISINs, CTO & Bitcoin)
+  const handleRefreshPrices = async (silent = false) => {
     setIsRefreshing(true);
-    let refreshedCount = 0;
 
     try {
-      // 1. Fetch Bitcoin price (local API first, then Binance public CORS fallback)
-      let newBtcPrice = wealthData.bitcoin.currentPriceEur;
-      try {
-        const btcRes = await fetch('/api/btc');
-        if (btcRes.ok && btcRes.headers.get('content-type')?.includes('application/json')) {
-          const btcData = await btcRes.json();
-          if (btcData?.price && Number(btcData.price) > 0) {
-            newBtcPrice = Number(btcData.price);
+      const currentData = wealthDataRef.current;
+      const allLines = [...(currentData.peaLines || []), ...(currentData.ctoLines || [])];
+
+      const [quotesMap, btcQuote] = await Promise.all([
+        fetchLiveQuotesBatch(allLines),
+        fetchLiveBitcoinEur()
+      ]);
+
+      let liveStocksCount = 0;
+      let fallbackStocksCount = 0;
+      const now = Date.now();
+
+      const updateLines = (lines: StockLine[]) =>
+        lines.map((item) => {
+          const resolved = quotesMap.get(item.id);
+          if (resolved && resolved.priceEur > 0) {
+            if (resolved.source === 'live') liveStocksCount++;
+            else fallbackStocksCount++;
+            return {
+              ...item,
+              currentPrice: resolved.priceEur,
+              lastUpdated: now
+            };
           }
-        } else {
-          throw new Error('Local API unavailable');
-        }
-      } catch {
-        try {
-          const publicRes = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCEUR');
-          if (publicRes.ok) {
-            const data = await publicRes.json();
-            if (data?.price) newBtcPrice = parseFloat(data.price);
-          }
-        } catch {}
-      }
+          return item;
+        });
 
-      // 2. Quote fetcher helper
-      const fetchQuotePrice = async (isin: string, fallbackPrice: number): Promise<number> => {
-        const normalizedIsin = (isin || '').toUpperCase().trim();
-        try {
-          const res = await fetch(`/api/quote?isin=${encodeURIComponent(normalizedIsin)}`);
-          if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
-            const q = await res.json();
-            if (typeof q?.price === 'number' && q.price > 0) {
-              refreshedCount++;
-              return Number(q.price);
-            }
-          }
-        } catch {}
-
-        // Fallback to verified real-world static pricing dictionary
-        if (STATIC_ISIN_PRICES[normalizedIsin] !== undefined) {
-          refreshedCount++;
-          return STATIC_ISIN_PRICES[normalizedIsin];
-        }
-
-        return fallbackPrice;
-      };
-
-      // 3. Update PEA quotes
-      const updatedPea = await Promise.all(
-        wealthData.peaLines.map(async (item) => {
-          const price = await fetchQuotePrice(item.isin, item.currentPrice);
-          return { ...item, currentPrice: price, lastUpdated: Date.now() };
-        })
-      );
-
-      // 4. Update CTO quotes
-      const updatedCto = await Promise.all(
-        wealthData.ctoLines.map(async (item) => {
-          const price = await fetchQuotePrice(item.isin, item.currentPrice);
-          return { ...item, currentPrice: price, lastUpdated: Date.now() };
-        })
-      );
+      const updatedPea = updateLines(currentData.peaLines || []);
+      const updatedCto = updateLines(currentData.ctoLines || []);
+      const newBtcPrice = btcQuote?.price ?? currentData.bitcoin.currentPriceEur;
 
       const newData: WealthData = {
-        ...wealthData,
+        ...currentData,
         bitcoin: {
-          ...wealthData.bitcoin,
+          ...currentData.bitcoin,
           currentPriceEur: Math.round(newBtcPrice * 100) / 100
         },
         peaLines: updatedPea,
         ctoLines: updatedCto,
-        lastModified: Date.now()
+        lastModified: now
       };
 
       await handleDataChange(newData);
 
-      const timeStr = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      setRefreshToast({
-        message: `Cotations à jour (${updatedPea.length} PEA, ${updatedCto.length} CTO, 1 Bitcoin actualisés)`,
-        time: timeStr
-      });
+      if (!silent) {
+        const timeStr = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const totalLines = updatedPea.length + updatedCto.length;
+        const hasWarning = totalLines > 0 && liveStocksCount === 0;
 
-      // Auto dismiss toast after 4.5s
-      setTimeout(() => {
-        setRefreshToast(null);
-      }, 4500);
+        setRefreshToast({
+          message: hasWarning
+            ? `Mode hors-ligne : ${fallbackStocksCount} cotation(s) de secours appliquée(s)`
+            : `Cours en direct à jour (${liveStocksCount}/${totalLines} titres Euronext/CTO, BTC ${btcQuote?.live ? 'live' : 'cache'})`,
+          time: timeStr,
+          warning: hasWarning
+        });
 
+        setTimeout(() => {
+          setRefreshToast(null);
+        }, 4500);
+      }
     } catch (err) {
       console.error('Error refreshing prices:', err);
     } finally {
       setIsRefreshing(false);
     }
   };
+
+  // Automatically fetch live prices once after initial auth/data load when online
+  useEffect(() => {
+    if (!authLoading && (user || isGuestMode) && navigator.onLine && !hasAutoRefreshedRef.current) {
+      hasAutoRefreshedRef.current = true;
+      handleRefreshPrices(true);
+    }
+  }, [authLoading, user, isGuestMode]);
 
   // Projection update handler
   const handleUpdateProjection = (years: number, annualReturnRate: number, monthlyInvestment: number) => {
@@ -448,14 +390,19 @@ export default function App() {
       {refreshToast && (
         <div className="fixed top-20 right-6 z-50 animate-in fade-in slide-in-from-top-4 duration-300">
           <div className={`flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-xl ${
-            isLight
-              ? 'bg-white border-emerald-200 text-emerald-950 shadow-emerald-900/10'
-              : 'bg-slate-900 border-emerald-500/30 text-emerald-300 shadow-black/50'
+            refreshToast.warning
+              ? (isLight ? 'bg-white border-amber-200 text-amber-950 shadow-amber-900/10' : 'bg-slate-900 border-amber-500/30 text-amber-300 shadow-black/50')
+              : (isLight ? 'bg-white border-emerald-200 text-emerald-950 shadow-emerald-900/10' : 'bg-slate-900 border-emerald-500/30 text-emerald-300 shadow-black/50')
           }`}>
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            {refreshToast.warning
+              ? <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
+              : <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            }
             <div className="text-xs">
-              <p className="font-bold text-emerald-800 dark:text-emerald-300">{refreshToast.message}</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Dernier cours vérifié à {refreshToast.time}</p>
+              <p className={`font-bold ${refreshToast.warning ? 'text-amber-800 dark:text-amber-300' : 'text-emerald-800 dark:text-emerald-300'}`}>
+                {refreshToast.message}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Dernière vérification à {refreshToast.time}</p>
             </div>
           </div>
         </div>
@@ -466,7 +413,7 @@ export default function App() {
         setActiveTab={setActiveTab}
         user={user}
         onSignOut={handleSignOut}
-        onRefreshPrices={handleRefreshPrices}
+        onRefreshPrices={() => handleRefreshPrices(false)}
         isRefreshing={isRefreshing}
         isOnline={isOnline}
       />
@@ -482,7 +429,7 @@ export default function App() {
           <PortfolioTab
             data={wealthData}
             onDataChange={handleDataChange}
-            onRefreshPrices={handleRefreshPrices}
+            onRefreshPrices={() => handleRefreshPrices(false)}
             isRefreshing={isRefreshing}
           />
         )}

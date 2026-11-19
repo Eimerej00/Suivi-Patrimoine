@@ -31,6 +31,18 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
     return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(val);
   };
 
+  const formatUnitPrice = (val: number) => {
+    const str = val.toString();
+    const decimalPart = str.includes('.') ? str.split('.')[1] : '';
+    const decimals = val < 20 && decimalPart.length > 2 ? Math.min(4, decimalPart.length) : 2;
+    return new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'EUR',
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: 4
+    }).format(val);
+  };
+
   const handleAddTransaction = (e: React.FormEvent) => {
     e.preventDefault();
     const qty = Number(quantity);
@@ -59,7 +71,7 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
     const updatedStock: StockLine = {
       ...stock,
       quantity: newTotalQty,
-      purchasePrice: Math.round(newPRU * 100) / 100,
+      purchasePrice: Math.round(newPRU * 10000) / 10000,
       transactions: [newTx, ...transactions]
     };
 
@@ -92,7 +104,7 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
     onSave({
       ...stock,
       quantity: updatedQty,
-      purchasePrice: Math.round(updatedPRU * 100) / 100,
+      purchasePrice: Math.round(updatedPRU * 10000) / 10000,
       transactions: newTransactions
     });
   };
@@ -147,11 +159,11 @@ export const StockHistoryModal: React.FC<StockHistoryModalProps> = ({
             </div>
             <div className={`p-3 rounded-2xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-800/50 border-slate-700/50'}`}>
               <span className={`text-[11px] block font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>PRU moyen</span>
-              <span className="text-base font-bold text-blue-600 dark:text-blue-400 font-mono">{formatCurrency(stock.purchasePrice)}</span>
+              <span className="text-base font-bold text-blue-600 dark:text-blue-400 font-mono">{formatUnitPrice(stock.purchasePrice)}</span>
             </div>
             <div className={`p-3 rounded-2xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-800/50 border-slate-700/50'}`}>
               <span className={`text-[11px] block font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Cours actuel</span>
-              <span className="text-base font-bold text-emerald-600 dark:text-emerald-400 font-mono">{formatCurrency(stock.currentPrice)}</span>
+              <span className="text-base font-bold text-emerald-600 dark:text-emerald-400 font-mono">{formatUnitPrice(stock.currentPrice)}</span>
             </div>
             <div className={`p-3 rounded-2xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-800/50 border-slate-700/50'}`}>
               <span className={`text-[11px] block font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>Valeur ligne</span>

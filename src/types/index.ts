@@ -63,10 +63,10 @@ export const DEFAULT_WEALTH_DATA: WealthData = {
     {
       id: 'pea-1',
       isin: 'IE000BI8OT95',
-      name: 'Amundi Core MSCI World UCITS ETF',
+      name: 'Amundi Core MSCI World UCITS ETF (MWRD)',
       quantity: 120,
       purchasePrice: 155.00,
-      currentPrice: 165.46,
+      currentPrice: 159.26,
       transactions: [
         { id: 'tx-1', date: '2026-01-15', quantity: 60, price: 150.00, note: 'Achat initial' },
         { id: 'tx-2', date: '2026-06-01', quantity: 60, price: 160.00, note: 'Renforcement DCA' }
@@ -74,11 +74,11 @@ export const DEFAULT_WEALTH_DATA: WealthData = {
     },
     {
       id: 'pea-2',
-      isin: 'FR0000120172',
-      name: 'LVMH Moët Hennessy',
+      isin: 'FR0000121014',
+      name: 'LVMH Moët Hennessy Louis Vuitton',
       quantity: 15,
       purchasePrice: 360.0,
-      currentPrice: 380.0,
+      currentPrice: 391.90,
       transactions: [
         { id: 'tx-3', date: '2026-02-10', quantity: 15, price: 360.0, note: 'Achat initial' }
       ]
@@ -87,11 +87,11 @@ export const DEFAULT_WEALTH_DATA: WealthData = {
   ctoLines: [
     {
       id: 'cto-1',
-      isin: 'FR0000121014',
-      name: 'TotalEnergies',
+      isin: 'FR0000120271',
+      name: 'TotalEnergies SE',
       quantity: 100,
       purchasePrice: 72.0,
-      currentPrice: 78.53,
+      currentPrice: 79.16,
       transactions: [
         { id: 'tx-4', date: '2026-03-05', quantity: 100, price: 72.0, note: 'Achat CTO' }
       ]
