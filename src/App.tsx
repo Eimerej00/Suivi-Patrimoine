@@ -348,39 +348,52 @@ export default function App() {
       let fallbackStocksCount = 0;
       const now = Date.now();
 
+      // Merge quotes onto the most recent data: the Firestore listener may
+      // have replaced the in-memory data while quotes were loading, and
+      // that newer data must win over the snapshot captured at the start.
+      const baseData = wealthDataRef.current;
+
       const updateLines = (lines: StockLine[]) =>
         lines.map((item) => {
           const resolved = quotesMap.get(item.id);
           if (resolved && resolved.priceEur > 0) {
-            if (resolved.source === 'live') liveStocksCount++;
-            else fallbackStocksCount++;
-            return {
-              ...item,
-              currentPrice: resolved.priceEur,
-              lastUpdated: now
-            };
+            if (resolved.source === 'live') {
+              liveStocksCount++;
+              return {
+                ...item,
+                currentPrice: resolved.priceEur,
+                lastUpdated: now
+              };
+            }
+            // Catalog fallback prices are stale by construction: never let
+            // one overwrite a real price already on the line.
+            if (!(item.currentPrice > 0)) {
+              fallbackStocksCount++;
+              return {
+                ...item,
+                currentPrice: resolved.priceEur,
+                lastUpdated: now
+              };
+            }
           }
           return item;
         });
 
-      const updatedPea = updateLines(currentData.peaLines || []);
-      const updatedCto = updateLines(currentData.ctoLines || []);
-      const newBtcPrice = btcQuote?.price ?? currentData.bitcoin.currentPriceEur;
+      const updatedPea = updateLines(baseData.peaLines || []);
+      const updatedCto = updateLines(baseData.ctoLines || []);
+      const btcLive = !!(btcQuote?.live && btcQuote.price > 0);
+      const newBtcPrice = btcLive ? btcQuote.price : baseData.bitcoin.currentPriceEur;
 
       const newData: WealthData = {
-        ...currentData,
+        ...baseData,
         bitcoin: {
-          ...currentData.bitcoin,
+          ...baseData.bitcoin,
           currentPriceEur: Math.round(newBtcPrice * 100) / 100
         },
         peaLines: updatedPea,
         ctoLines: updatedCto,
         lastModified: now
       };
-
-      // If the data changed while quotes were loading (snapshot or edit),
-      // drop this refresh instead of overwriting newer data with stale lines.
-      if (wealthDataRef.current !== currentData) return;
 
       setWealthData(newData);
       wealthDataRef.current = newData;
@@ -389,8 +402,9 @@ export default function App() {
       } catch {}
 
       // Price-only update: never rewrite the whole document from a refresh,
-      // and never write demo data or create a missing document.
-      if (user && db && firestoreReadyRef.current && firestoreDocExistsRef.current && !isDefaultWealthData(currentData)) {
+      // never write demo data or create a missing document, and only write
+      // when at least one live quote was actually obtained.
+      if (user && db && firestoreReadyRef.current && firestoreDocExistsRef.current && !isDefaultWealthData(baseData) && (liveStocksCount > 0 || btcLive)) {
         try {
           const docRef = doc(db, 'users', user.uid, 'wealthData', 'portfolio');
           await updateDoc(docRef, {
@@ -412,7 +426,7 @@ export default function App() {
 
         setRefreshToast({
           message: hasWarning
-            ? `Mode hors-ligne : ${fallbackStocksCount} cotation(s) de secours appliquée(s)`
+            ? `Cours en direct indisponibles : prix existants conservés`
             : `Cours en direct à jour (${liveStocksCount}/${totalLines} titres Euronext/CTO, BTC ${btcQuote?.live ? 'live' : 'cache'})`,
           time: timeStr,
           warning: hasWarning
