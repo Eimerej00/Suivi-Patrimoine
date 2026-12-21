@@ -8,6 +8,7 @@ import {
   onAuthStateChanged,
   doc,
   setDoc,
+  updateDoc,
   getDoc,
   onSnapshot,
   User,
@@ -50,6 +51,22 @@ function sanitizeStockLines(lines: StockLine[] = []): StockLine[] {
   });
 }
 
+// True when the data is still the bundled demo dataset, ignoring live prices
+// and timestamps. Demo data must never be written to Firestore.
+function isDefaultWealthData(data: WealthData): boolean {
+  const normalize = (d: WealthData) => JSON.stringify({
+    peaLines: (d.peaLines || []).map(({ currentPrice, lastUpdated, ...rest }) => rest),
+    ctoLines: (d.ctoLines || []).map(({ currentPrice, lastUpdated, ...rest }) => rest),
+    bitcoin: { amount: d.bitcoin?.amount, purchasePriceEur: d.bitcoin?.purchasePriceEur },
+    peeLines: d.peeLines,
+    livretLines: d.livretLines,
+    assuranceVieLines: d.assuranceVieLines,
+    realEstateLines: d.realEstateLines,
+    projectionSettings: d.projectionSettings
+  });
+  return normalize(data) === normalize(DEFAULT_WEALTH_DATA);
+}
+
 export default function App() {
   const { theme } = useTheme();
   const isLight = theme === 'light';
@@ -64,6 +81,17 @@ export default function App() {
   const [wealthData, setWealthData] = useState<WealthData>(DEFAULT_WEALTH_DATA);
   const wealthDataRef = useRef<WealthData>(DEFAULT_WEALTH_DATA);
   const hasAutoRefreshedRef = useRef(false);
+  // Firestore writes stay blocked until the first read has completed, so a
+  // slow sign-in can never overwrite the stored document with the demo data
+  // or a stale local cache held in memory.
+  const [firestoreReady, setFirestoreReady] = useState(false);
+  const firestoreReadyRef = useRef(false);
+  const firestoreDocExistsRef = useRef(false);
+  const lastFirestoreDataRef = useRef<WealthData | null>(null);
+  const setFirestoreReadyBoth = (ready: boolean) => {
+    firestoreReadyRef.current = ready;
+    setFirestoreReady(ready);
+  };
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshToast, setRefreshToast] = useState<{ message: string; time: string; warning?: boolean } | null>(null);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -158,9 +186,11 @@ export default function App() {
     }
   }, []);
 
-  // Load Firestore data
+  // Load Firestore data. Writes remain blocked until this first read has
+  // completed; a missing document is never seeded with demo or cache data.
   const loadFirestoreData = async (uid: string) => {
     if (!db) return;
+    setFirestoreReadyBoth(false);
     try {
       const docRef = doc(db, 'users', uid, 'wealthData', 'portfolio');
       const docSnap = await getDoc(docRef);
@@ -174,12 +204,24 @@ export default function App() {
           };
           setWealthData(cleanData);
           wealthDataRef.current = cleanData;
+          lastFirestoreDataRef.current = cleanData;
+          firestoreDocExistsRef.current = true;
           try {
             localStorage.setItem('patrimoine_wealth_data', JSON.stringify(cleanData));
           } catch {}
+          setFirestoreReadyBoth(true);
+        } else {
+          // Unexpected document shape: keep writes blocked rather than
+          // overwriting data we could not read.
+          console.error('Firestore portfolio document has an unexpected shape; writes stay blocked.');
+          return;
         }
       } else {
-        await setDoc(docRef, wealthDataRef.current);
+        // No document yet: do not create one from demo or cache data. The
+        // first explicit edit will create it.
+        firestoreDocExistsRef.current = false;
+        lastFirestoreDataRef.current = null;
+        setFirestoreReadyBoth(true);
       }
 
       // Real-time Firestore listener
@@ -189,18 +231,26 @@ export default function App() {
           if (data && data.peaLines) {
             setWealthData(data);
             wealthDataRef.current = data;
+            lastFirestoreDataRef.current = data;
+            firestoreDocExistsRef.current = true;
             try {
               localStorage.setItem('patrimoine_wealth_data', JSON.stringify(data));
             } catch {}
           }
         }
+      }, (err) => {
+        console.error('Firestore listener error; writes stay blocked:', err);
+        setFirestoreReadyBoth(false);
       });
     } catch (err: any) {
-      console.error('Error loading Firestore data:', err);
+      console.error('Error loading Firestore data; writes stay blocked:', err);
+      setFirestoreReadyBoth(false);
     }
   };
 
-  // Save wealth data to Firestore & localStorage
+  // Save wealth data to Firestore & localStorage. Firestore writes are
+  // blocked until the first read completed, and the previous document is
+  // snapshotted to a history document before any full overwrite.
   const handleDataChange = async (newData: WealthData) => {
     setWealthData(newData);
     wealthDataRef.current = newData;
@@ -209,9 +259,27 @@ export default function App() {
     } catch {}
 
     if (user && db) {
+      if (!firestoreReadyRef.current) {
+        console.warn('Firestore not loaded yet; cloud save skipped to avoid overwriting stored data.');
+        return;
+      }
       try {
         const docRef = doc(db, 'users', user.uid, 'wealthData', 'portfolio');
-        await setDoc(docRef, { ...newData, lastModified: Date.now() });
+        const previous = lastFirestoreDataRef.current;
+        if (firestoreDocExistsRef.current && previous) {
+          const stripTimestamp = (d: WealthData) => {
+            const { lastModified, ...rest } = d;
+            return JSON.stringify(rest);
+          };
+          if (stripTimestamp(previous) !== stripTimestamp(newData)) {
+            const historyRef = doc(db, 'users', user.uid, 'wealthData', `history-${Date.now()}`);
+            await setDoc(historyRef, { savedAt: Date.now(), data: previous });
+          }
+        }
+        const toSave = { ...newData, lastModified: Date.now() };
+        await setDoc(docRef, toSave);
+        lastFirestoreDataRef.current = toSave;
+        firestoreDocExistsRef.current = true;
       } catch (err) {
         console.error('Error saving to Firestore:', err);
       }
@@ -255,10 +323,16 @@ export default function App() {
     }
     setUser(null);
     setIsGuestMode(false);
+    setFirestoreReadyBoth(false);
+    firestoreDocExistsRef.current = false;
+    lastFirestoreDataRef.current = null;
   };
 
   // Refresh live prices (Euronext Paris XPAR, ISINs, CTO & Bitcoin)
   const handleRefreshPrices = async (silent = false) => {
+    // Never refresh (and therefore never write) from data held in memory
+    // before the first Firestore read has completed.
+    if (user && !firestoreReadyRef.current) return;
     setIsRefreshing(true);
 
     try {
@@ -304,7 +378,32 @@ export default function App() {
         lastModified: now
       };
 
-      await handleDataChange(newData);
+      // If the data changed while quotes were loading (snapshot or edit),
+      // drop this refresh instead of overwriting newer data with stale lines.
+      if (wealthDataRef.current !== currentData) return;
+
+      setWealthData(newData);
+      wealthDataRef.current = newData;
+      try {
+        localStorage.setItem('patrimoine_wealth_data', JSON.stringify(newData));
+      } catch {}
+
+      // Price-only update: never rewrite the whole document from a refresh,
+      // and never write demo data or create a missing document.
+      if (user && db && firestoreReadyRef.current && firestoreDocExistsRef.current && !isDefaultWealthData(currentData)) {
+        try {
+          const docRef = doc(db, 'users', user.uid, 'wealthData', 'portfolio');
+          await updateDoc(docRef, {
+            peaLines: updatedPea,
+            ctoLines: updatedCto,
+            bitcoin: newData.bitcoin,
+            lastModified: now
+          });
+          lastFirestoreDataRef.current = newData;
+        } catch (err) {
+          console.error('Error updating prices in Firestore:', err);
+        }
+      }
 
       if (!silent) {
         const timeStr = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -332,11 +431,11 @@ export default function App() {
 
   // Automatically fetch live prices once after initial auth/data load when online
   useEffect(() => {
-    if (!authLoading && (user || isGuestMode) && navigator.onLine && !hasAutoRefreshedRef.current) {
+    if (!authLoading && (isGuestMode || (user && firestoreReady)) && navigator.onLine && !hasAutoRefreshedRef.current) {
       hasAutoRefreshedRef.current = true;
       handleRefreshPrices(true);
     }
-  }, [authLoading, user, isGuestMode]);
+  }, [authLoading, user, isGuestMode, firestoreReady]);
 
   // Projection update handler
   const handleUpdateProjection = (years: number, annualReturnRate: number, monthlyInvestment: number) => {

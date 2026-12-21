@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User } from 'firebase/auth';
-import { getFirestore, doc, setDoc, getDoc, onSnapshot } from 'firebase/firestore';
+import { getFirestore, doc, setDoc, updateDoc, getDoc, onSnapshot } from 'firebase/firestore';
 
 declare const __FIREBASE_DEFAULTS__: {
   apiKey?: string;
@@ -42,5 +42,5 @@ try {
 export const googleProvider = new GoogleAuthProvider();
 export const ALLOWED_EMAIL = 'jeremie.lecorney@gmail.com';
 
-export { app, auth, db, signInWithPopup, signOut, onAuthStateChanged, doc, setDoc, getDoc, onSnapshot };
+export { app, auth, db, signInWithPopup, signOut, onAuthStateChanged, doc, setDoc, updateDoc, getDoc, onSnapshot };
 export type { User };
