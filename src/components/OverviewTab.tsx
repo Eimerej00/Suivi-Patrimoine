@@ -43,6 +43,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
   const [years, setYears] = useState(data.projectionSettings.years);
   const [returnRate, setReturnRate] = useState(data.projectionSettings.annualReturnRate);
   const [monthlyInv, setMonthlyInv] = useState(data.projectionSettings.monthlyInvestment);
+  const [withdrawalRate, setWithdrawalRate] = useState(4);
 
   useEffect(() => {
     setYears(data.projectionSettings.years);
@@ -61,8 +62,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
   const projectedFinancial = projectionChartData.length > 0
     ? projectionChartData[projectionChartData.length - 1].patrimoineNet
     : totals.financialGross;
-  const monthlyYield = (totals.financialGross * 0.04) / 12;
-  const projectedMonthlyYield = (projectedFinancial * 0.04) / 12;
+  const monthlyYield = (totals.financialGross * (withdrawalRate / 100)) / 12;
+  const projectedMonthlyYield = (projectedFinancial * (withdrawalRate / 100)) / 12;
+  const withdrawalRateLabel = withdrawalRate.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
   const allocationsTotal = totals.allocations.reduce((sum, item) => sum + item.value, 0);
 
   const formatCurrency = (val: number) => {
@@ -447,8 +449,37 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
             </h3>
           </div>
           <p className={`text-xs sm:text-sm mt-1.5 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-            Revenu mensuel simulé avec la règle des 4 % : (patrimoine financier × 4 %) / 12 mois, hors immobilier.
+            Revenu mensuel simulé avec la règle des {withdrawalRateLabel} % : (patrimoine financier × {withdrawalRateLabel} %) / 12 mois, hors immobilier.
           </p>
+        </div>
+
+        <div className={`p-6 rounded-2xl border ${isLight ? 'bg-white/70 border-emerald-200' : 'bg-slate-800/50 border-slate-700/60'}`}>
+          <div className="space-y-2">
+            <div className="flex justify-between text-xs sm:text-sm">
+              <span className={`font-semibold flex items-center gap-1.5 ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                <Percent className="w-4 h-4 text-emerald-500" /> Taux de retrait annuel
+              </span>
+              <span className={`font-bold px-2 py-0.5 rounded-lg border text-xs font-mono ${
+                isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-emerald-600/20 text-white border-emerald-500/30'
+              }`}>
+                {withdrawalRateLabel}% / an
+              </span>
+            </div>
+            <input
+              type="range"
+              min="1"
+              max="8"
+              step="0.25"
+              value={withdrawalRate}
+              onChange={(e) => setWithdrawalRate(Number(e.target.value))}
+              className="w-full accent-emerald-600 cursor-pointer"
+            />
+            <div className={`flex justify-between text-[10px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-500'}`}>
+              <span>1% (Prudent)</span>
+              <span>4% (Standard)</span>
+              <span>8%</span>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
@@ -462,10 +493,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
           </div>
           <div className={`p-4 rounded-2xl border ${isLight ? 'bg-white/70 border-emerald-200' : 'bg-slate-800/40 border-slate-700/50'}`}>
             <div className={`text-xs font-semibold ${isLight ? 'text-emerald-700' : 'text-slate-400'}`}>
-              Revenu annuel (4 %)
+              Revenu annuel ({withdrawalRateLabel} %)
             </div>
             <div className="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">
-              {formatCurrency(totals.financialGross * 0.04)}
+              {formatCurrency(totals.financialGross * (withdrawalRate / 100))}
             </div>
           </div>
           <div className={`p-4 rounded-2xl border ${isLight ? 'bg-emerald-600 border-emerald-600' : 'bg-emerald-600/20 border-emerald-500/30'}`}>
@@ -481,7 +512,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
         {projectionChartData.length > 0 && (
           <p className={`text-xs sm:text-sm text-center ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
             À l'horizon de la projection ({projectionChartData[projectionChartData.length - 1].year}, patrimoine financier estimé à {formatCurrency(projectedFinancial)}),
-            la règle des 4 % donnerait <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(projectedMonthlyYield)} / mois</span>.
+            la règle des {withdrawalRateLabel} % donnerait <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(projectedMonthlyYield)} / mois</span>.
           </p>
         )}
       </div>
