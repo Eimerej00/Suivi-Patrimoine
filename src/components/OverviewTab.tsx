@@ -58,6 +58,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
   };
 
   const projectionChartData = computeProjectionData(totals.financialGross, monthlyInv, returnRate, years);
+  const projectedFinancial = projectionChartData.length > 0
+    ? projectionChartData[projectionChartData.length - 1].patrimoineNet
+    : totals.financialGross;
+  const monthlyYield = (totals.financialGross * 0.04) / 12;
+  const projectedMonthlyYield = (projectedFinancial * 0.04) / 12;
   const allocationsTotal = totals.allocations.reduce((sum, item) => sum + item.value, 0);
 
   const formatCurrency = (val: number) => {
@@ -425,6 +430,59 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, onUpdateProjecti
               </div>
             </div>
           </div>
+        )}
+      </div>
+
+      {/* Monthly Yield (4% Rule) Section */}
+      <div className={`rounded-3xl p-6 sm:p-8 border space-y-6 transition-all ${
+        isLight ? 'bg-gradient-to-br from-emerald-50/80 via-white to-teal-50/40 border-emerald-200/70 shadow-sm' : 'bg-slate-900 border-slate-800 shadow-xl'
+      }`}>
+        <div>
+          <div className="flex items-center gap-2">
+            <div className={`p-2 rounded-xl ${isLight ? 'bg-emerald-50 text-emerald-600' : 'bg-emerald-500/10 text-emerald-400'}`}>
+              <Percent className="w-5 h-5" />
+            </div>
+            <h3 className={`text-lg sm:text-xl font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
+              Rendement mensuel
+            </h3>
+          </div>
+          <p className={`text-xs sm:text-sm mt-1.5 ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+            Revenu mensuel simulé avec la règle des 4 % : (patrimoine financier × 4 %) / 12 mois, hors immobilier.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+          <div className={`p-4 rounded-2xl border ${isLight ? 'bg-white/70 border-emerald-200' : 'bg-slate-800/40 border-slate-700/50'}`}>
+            <div className={`text-xs font-semibold ${isLight ? 'text-emerald-700' : 'text-slate-400'}`}>
+              Patrimoine financier actuel
+            </div>
+            <div className="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">
+              {formatCurrency(totals.financialGross)}
+            </div>
+          </div>
+          <div className={`p-4 rounded-2xl border ${isLight ? 'bg-white/70 border-emerald-200' : 'bg-slate-800/40 border-slate-700/50'}`}>
+            <div className={`text-xs font-semibold ${isLight ? 'text-emerald-700' : 'text-slate-400'}`}>
+              Revenu annuel (4 %)
+            </div>
+            <div className="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">
+              {formatCurrency(totals.financialGross * 0.04)}
+            </div>
+          </div>
+          <div className={`p-4 rounded-2xl border ${isLight ? 'bg-emerald-600 border-emerald-600' : 'bg-emerald-600/20 border-emerald-500/30'}`}>
+            <div className={`text-xs font-semibold ${isLight ? 'text-emerald-50' : 'text-emerald-300'}`}>
+              Revenu mensuel simulé
+            </div>
+            <div className={`text-xl sm:text-2xl font-extrabold mt-1 font-mono ${isLight ? 'text-white' : 'text-emerald-400'}`}>
+              {formatCurrency(monthlyYield)} / mois
+            </div>
+          </div>
+        </div>
+
+        {projectionChartData.length > 0 && (
+          <p className={`text-xs sm:text-sm text-center ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
+            À l'horizon de la projection ({projectionChartData[projectionChartData.length - 1].year}, patrimoine financier estimé à {formatCurrency(projectedFinancial)}),
+            la règle des 4 % donnerait <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(projectedMonthlyYield)} / mois</span>.
+          </p>
         )}
       </div>
     </div>
