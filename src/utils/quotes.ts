@@ -130,6 +130,7 @@ export interface ResolvedQuote {
   symbol?: string;
   isin?: string;
   source: 'live' | 'fallback';
+  asOf?: string; // ISO date of the quote when known (daily closing file)
 }
 
 interface TradingViewRow {
@@ -289,6 +290,45 @@ export async function fetchLiveQuote(rawIdentifier: string, fallbackName?: strin
   return results.get('single') || null;
 }
 
+const DAILY_QUOTES_URL =
+  'https://raw.githubusercontent.com/Eimerej00/Suivi-Patrimoine/quotes-data/quotes.json';
+const DAILY_QUOTES_MAX_AGE_MS = 4 * 24 * 60 * 60 * 1000;
+
+interface DailyQuoteEntry {
+  isin?: string;
+  price?: number;
+  currency?: string;
+  marketTime?: string | null;
+}
+
+/**
+ * Daily closing quotes (Euronext Paris) published by GitHub Actions on the
+ * quotes-data branch. Same-origin friendly (raw.githubusercontent sends CORS
+ * headers), no personal data. Returns null when unreachable or stale.
+ */
+async function fetchDailyQuotes(): Promise<{ updatedAt: string; byTicker: Map<string, DailyQuoteEntry>; byIsin: Map<string, DailyQuoteEntry> } | null> {
+  try {
+    const res = await fetch(DAILY_QUOTES_URL, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const updatedAt = typeof json?.updatedAt === 'string' ? json.updatedAt : '';
+    const updatedMs = Date.parse(updatedAt);
+    if (!Number.isFinite(updatedMs) || Date.now() - updatedMs > DAILY_QUOTES_MAX_AGE_MS) return null;
+    const byTicker = new Map<string, DailyQuoteEntry>();
+    const byIsin = new Map<string, DailyQuoteEntry>();
+    for (const [ticker, entry] of Object.entries(json?.quotes || {})) {
+      const e = entry as DailyQuoteEntry;
+      if (typeof e?.price !== 'number' || e.price <= 0 || e.currency !== 'EUR') continue;
+      byTicker.set(ticker.toUpperCase(), e);
+      if (e.isin) byIsin.set(e.isin.toUpperCase(), e);
+    }
+    if (byTicker.size === 0) return null;
+    return { updatedAt, byTicker, byIsin };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetch live EUR quotes for multiple StockLine entries in minimal requests.
  * Priority:
@@ -311,6 +351,31 @@ export async function fetchLiveQuotesBatch(lines: StockLine[]): Promise<Map<stri
     if (parsed.tvTicker) tvTickers.add(parsed.tvTicker);
     if (parsed.isin) isins.add(parsed.isin);
     if (parsed.shortTicker) shortTickers.add(parsed.shortTicker);
+  }
+
+  // Step 0: daily closing quotes file (primary source for Euronext ETFs)
+  const daily = await fetchDailyQuotes();
+  const dailyResolvedIds = new Set<string>();
+  if (daily) {
+    for (const line of lines) {
+      const parsed = parsedByLineId.get(line.id)!;
+      const entry =
+        (parsed.shortTicker && daily.byTicker.get(parsed.shortTicker)) ||
+        (parsed.isin && daily.byIsin.get(parsed.isin)) ||
+        null;
+      if (entry && typeof entry.price === 'number' && entry.price > 0) {
+        resultMap.set(line.id, {
+          priceEur: roundPrice(entry.price),
+          rawPrice: entry.price,
+          currency: 'EUR',
+          symbol: parsed.tvTicker || undefined,
+          isin: entry.isin || parsed.isin || undefined,
+          source: 'live',
+          asOf: entry.marketTime || daily.updatedAt,
+        });
+        dailyResolvedIds.add(line.id);
+      }
+    }
   }
 
   let fxRates: Record<string, number> | null = null;
@@ -405,8 +470,9 @@ export async function fetchLiveQuotesBatch(lines: StockLine[]): Promise<Map<stri
     } catch {}
   }
 
-  // Resolve each line from TradingView results
+  // Resolve each remaining line from TradingView results
   for (const line of lines) {
+    if (dailyResolvedIds.has(line.id)) continue;
     const parsed = parsedByLineId.get(line.id)!;
     let matchedRow: TradingViewRow | null = null;
 
@@ -436,30 +502,7 @@ export async function fetchLiveQuotesBatch(lines: StockLine[]): Promise<Map<stri
       }
     }
 
-    // Step 2: Local Express backend `/api/quote` fallback (when running on Node server)
-    try {
-      const query = parsed.isin || line.isin;
-      if (query) {
-        const res = await fetch(`/api/quote?isin=${encodeURIComponent(query)}`);
-        if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
-          const q = await res.json();
-          if (typeof q?.price === 'number' && q.price > 0 && !q.fallback) {
-            resultMap.set(line.id, {
-              priceEur: roundPrice(q.price),
-              rawPrice: q.rawPrice || q.price,
-              currency: q.currency || 'EUR',
-              name: q.name,
-              symbol: q.ticker,
-              isin: q.isin,
-              source: 'live',
-            });
-            continue;
-          }
-        }
-      }
-    } catch {}
-
-    // Step 3: Offline catalog fallback (only if all live sources failed)
+    // Step 2: Offline catalog fallback (only if all live sources failed)
     const fallbackIsin = parsed.isin;
     if (fallbackIsin && STOCK_CATALOG_BY_ISIN[fallbackIsin]) {
       const entry = STOCK_CATALOG_BY_ISIN[fallbackIsin];

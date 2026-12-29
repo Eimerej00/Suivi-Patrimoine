@@ -346,6 +346,7 @@ export default function App() {
 
       let liveStocksCount = 0;
       let fallbackStocksCount = 0;
+      let quotesAsOf: string | null = null;
       const now = Date.now();
 
       // Merge quotes onto the most recent data: the Firestore listener may
@@ -359,6 +360,9 @@ export default function App() {
           if (resolved && resolved.priceEur > 0) {
             if (resolved.source === 'live') {
               liveStocksCount++;
+              if (resolved.asOf && (!quotesAsOf || resolved.asOf > quotesAsOf)) {
+                quotesAsOf = resolved.asOf;
+              }
               return {
                 ...item,
                 currentPrice: resolved.priceEur,
@@ -424,10 +428,13 @@ export default function App() {
         const totalLines = updatedPea.length + updatedCto.length;
         const hasWarning = totalLines > 0 && liveStocksCount === 0;
 
+        const asOfLabel = quotesAsOf
+          ? new Date(quotesAsOf).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+          : null;
         setRefreshToast({
           message: hasWarning
-            ? `Cours en direct indisponibles : prix existants conservés`
-            : `Cours en direct à jour (${liveStocksCount}/${totalLines} titres Euronext/CTO, BTC ${btcQuote?.live ? 'live' : 'cache'})`,
+            ? `Cours indisponibles : prix existants conservés`
+            : `Cours ${asOfLabel ? `de clôture au ${asOfLabel}` : 'à jour'} (${liveStocksCount}/${totalLines} titres Euronext/CTO, BTC ${btcQuote?.live ? 'live' : 'cache'})`,
           time: timeStr,
           warning: hasWarning
         });
