@@ -1,0 +1,27 @@
+{
+  "updatedAt": "2027-01-01T22:54:49.073Z",
+  "market": "Euronext Paris (XPAR)",
+  "quotes": {
+    "CW8": {
+      "isin": "LU1681043599",
+      "price": 715.52,
+      "currency": "EUR",
+      "marketTime": "2026-12-31T13:00:20.000Z",
+      "source": "yahoo-xpar"
+    },
+    "DCAM": {
+      "isin": "FR001400U5Q4",
+      "price": 6.394,
+      "currency": "EUR",
+      "marketTime": "2026-12-31T13:00:28.000Z",
+      "source": "yahoo-xpar"
+    },
+    "MWRD": {
+      "isin": "IE000BI8OT95",
+      "price": 165.6,
+      "currency": "EUR",
+      "marketTime": "2026-12-31T13:00:14.000Z",
+      "source": "yahoo-xpar"
+    }
+  }
+}
